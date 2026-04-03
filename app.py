@@ -1,18 +1,23 @@
 from flask import Flask, render_template, request
-import pickle
 import numpy as np
 import pandas as pd
 import matplotlib
-matplotlib.use('Agg') # Mencegah error tampilan GUI pada server backend
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import io
 import base64
+from sklearn.linear_model import LinearRegression
 
 app = Flask(__name__)
 
-# Load model yang sudah ditraining
-with open('model_suhu.pkl', 'rb') as file:
-    model = pickle.load(file)
+# --- VERSI LOKAL LAPTOP: Cukup panggil nama filenya saja ---
+df_train = pd.read_csv('cuaca.csv')
+X_train = df_train[['Humidity']]
+Y_train = df_train['Temperature']
+
+model = LinearRegression()
+model.fit(X_train, Y_train)
+# -----------------------------------------------------------
 
 @app.route('/', methods=['GET', 'POST'])
 def index():
@@ -26,27 +31,25 @@ def index():
             input_humidity = float(request.form['humidity'])
             
             # 2. Pemrosesan Data dan Perhitungan Regresi
-            data_input = np.array([[input_humidity]])
+            data_input = pd.DataFrame({'Humidity': [input_humidity]})
             hasil = model.predict(data_input)
             prediksi_suhu = round(hasil[0], 2)
 
             # 3. Membuat Visualisasi Grafik Sesuai Modul
+            # VERSI LOKAL LAPTOP: Cukup panggil nama filenya saja
             df = pd.read_csv('cuaca.csv')
             
             plt.figure(figsize=(8, 5))
             
-            # Sesuai modul: Plot Data Aktual menggunakan titik Biru
             plt.scatter(df['Humidity'], df['Temperature'], color='blue', s=20, label="Data Aktual", zorder=1)
             
-            # Sesuai modul: Membuat Garis Regresi berwarna Merah
-            # Mengambil nilai min & max agar garis lurus sempurna dan tidak berantakan
             x_min = df['Humidity'].min()
             x_max = df['Humidity'].max()
-            X_garis = np.array([[x_min], [x_max]])
-            Y_garis = model.predict(X_garis)
-            plt.plot(X_garis, Y_garis, color='red', linewidth=2, label="Prediksi (Regresi Linear)", zorder=2)
+            X_garis_df = pd.DataFrame({'Humidity': [x_min, x_max]}) 
+            Y_garis = model.predict(X_garis_df)
             
-            # Tambahan: Menandai hasil inputan dengan Bintang Hitam agar mudah dilihat dosen
+            plt.plot([x_min, x_max], Y_garis, color='red', linewidth=2, label="Prediksi (Regresi Linear)", zorder=2)
+            
             plt.scatter([input_humidity], [prediksi_suhu], color='black', s=200, marker='*', zorder=3, label="Titik Tebakan Anda")
             
             plt.xlabel("Kelembaban Udara")
@@ -54,7 +57,6 @@ def index():
             plt.title("Hasil Prediksi Regresi Linear")
             plt.legend()
 
-            # Mengubah grafik menjadi format gambar agar bisa dibaca oleh HTML
             img = io.BytesIO()
             plt.savefig(img, format='png', bbox_inches='tight')
             img.seek(0)
